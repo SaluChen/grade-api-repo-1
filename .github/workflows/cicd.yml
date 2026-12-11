@@ -1,0 +1,64 @@
+name: Ubuntu 24.04 Native CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  # ==========================================
+  # 階段一：自動化測試 (CI)
+  # ==========================================
+  ci_test:
+    name: CI - Pytest Unit Tests
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout 原始碼
+        uses: actions/checkout@v4
+
+      - name: 建立暫時測試虛擬環境並執行 Pytest
+        run: |
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install --upgrade pip
+          .ci-venv/bin/pip install -r requirements.txt
+          .ci-venv/bin/pytest -v
+          rm -rf .ci-venv
+
+  # ==========================================
+  # 階段二：地端原生部署 (CD - 無 Docker)
+  # ==========================================
+  cd_deploy:
+    name: CD - Deploy to Ubuntu 24.04 (systemd)
+    needs: ci_test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout 最新原始碼
+        uses: actions/checkout@v4
+
+      - name: 使用 rsync 同步程式碼至 /var/www/grade-api（排除 .git 與 venv）
+        run: |
+          rsync -av --delete \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='venv' \
+            --exclude='.venv' \
+            --exclude='.ci-venv' \
+            --exclude='__pycache__' \
+            ./ /var/www/grade-api/
+
+      - name: 更新正式環境 Python venv 相依套件
+        run: |
+          /var/www/grade-api/venv/bin/pip install --upgrade pip
+          /var/www/grade-api/venv/bin/pip install -r /var/www/grade-api/requirements.txt
+
+      - name: 透過最小權限 sudo 重啟 systemd 服務
+        run: sudo systemctl restart grade-api
+
+      - name: 部署後健康檢查 (Health Check)
+        run: |
+          sleep 2
+          curl -f http://127.0.0.1:8000/health
