@@ -3,7 +3,7 @@ from flask import Flask, jsonify, request
 app = Flask(__name__)
 
 # 應用程式版本號（步驟 7 情境 A 將升級此版本號以驗證自動部署）
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 
 def calculate_grade(score: int) -> str:
